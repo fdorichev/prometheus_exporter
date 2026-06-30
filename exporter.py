@@ -1,9 +1,9 @@
 import time
 import psutil
-from prometheus_client import stert_http_server, Gauge
+from prometheus_client import start_http_server, Gauge
 
 cpu_metric = Gauge("cpu_usage_percent", "cpu в процентах")
-ram_mettic = Gauge("ram_usage_percent", "ram в процентах")
+ram_metric = Gauge("ram_usage_percent", "ram в процентах")
 
 def main():
     start_http_server(8000)
