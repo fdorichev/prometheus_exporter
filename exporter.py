@@ -16,7 +16,7 @@ def main():
         ram_metric.set(ram)
         time.sleep(1)
 
-if __name__ = "__main__":
+if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
