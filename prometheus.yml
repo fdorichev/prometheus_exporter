@@ -6,6 +6,6 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  - job_name: "nobara_exporter"
+  - job_name: "pc_exporter"
     static_configs:
       - targets: ["localhost:8000"]
