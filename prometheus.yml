@@ -1,5 +1,11 @@
+# Конфиг Prometheus для локального запуска без Docker:
+# exporter слушает на localhost:8000 (EXPORTER_HOST по умолчанию 127.0.0.1).
 global:
   scrape_interval: 15s
+  evaluation_interval: 30s
+
+rule_files:
+  - docker/alerts.yml
 
 scrape_configs:
   - job_name: "prometheus"

@@ -1,0 +1,16 @@
+# Конфиг Prometheus для docker-compose: экспортёр доступен по имени сервиса.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 30s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: pc_exporter
+    static_configs:
+      - targets: ["exporter:8000"]

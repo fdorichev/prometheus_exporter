@@ -1,84 +1,109 @@
 # prometheus_exporter
 
-Простой экспортёр метрик для Prometheus на Python: следит за загрузкой процессора и оперативной памяти в Linux и отдаёт их по HTTP.
+Экспортёр метрик хоста для Prometheus на Python: загрузка CPU и занятая оперативная память. Снимает показания раз в секунду через `psutil` и отдаёт их в формате Prometheus по HTTP.
+
+```
+exporter.py (psutil → Gauge) ──► :8000/metrics ──► Prometheus (scrape) ──► Grafana (дашборд, алерты)
+```
 
 ## Метрики
 
-| Метрика | Описание |
-| --- | --- |
-| `cpu_usage_percent` | Загрузка CPU, % (системная, `psutil.cpu_percent`) |
-| `ram_usage_percent` | Занятая оперативная память, % (`psutil.virtual_memory().percent`) |
+| Метрика | Тип | Описание |
+| --- | --- | --- |
+| `cpu_usage_percent` | gauge | Загрузка CPU, % (`psutil.cpu_percent`) |
+| `ram_usage_percent` | gauge | Занятая оперативная память, % (`psutil.virtual_memory`) |
 
-Экспортёр слушает `http://127.0.0.1:8000/metrics` и обновляет значения раз в секунду. Адрес и порт можно переопределить переменными окружения `EXPORTER_HOST` и `EXPORTER_PORT` (например, `EXPORTER_HOST=0.0.0.0`, если Prometheus работает в контейнере).
+Настройка переменными окружения: `EXPORTER_HOST` (по умолчанию `127.0.0.1`; `0.0.0.0` — если Prometheus в контейнере) и `EXPORTER_PORT` (`8000`).
 
-## Файлы
+## Быстрый старт
 
-- `exporter.py` — экспортёр на Python.
-- `prometheus.yml` — пример конфигурации Prometheus: скрейпит сам Prometheus (`localhost:9090`) и экспортёр (`localhost:8000`, job `pc_exporter`).
-
-## Запуск на Fedora / Linux
-
-1. Поставь зависимости (в Fedora 44 `psutil` уже стоит в системе):
-
-   ```bash
-   python3 -m pip install --user prometheus_client psutil
-   # или из репозиториев Fedora:
-   sudo dnf install python3-psutil python3-prometheus_client
-   ```
-
-2. Запусти экспортёр:
-
-   ```bash
-   python3 exporter.py
-   ```
-
-3. Проверь метрики в соседнем терминале:
-
-   ```bash
-   curl -s http://127.0.0.1:8000/metrics | grep -E '^(cpu_usage|ram_usage)'
-   ```
-
-4. Установи и запусти Prometheus. Вариант с бинарником из официального релиза:
-
-   ```bash
-   # скачай prometheus-<версия>.linux-amd64.tar.gz со страницы
-   # https://github.com/prometheus/prometheus/releases и распакуй
-   ./prometheus --config.file=prometheus.yml --storage.tsdb.path=data
-   ```
-
-   Или из репозиториев Fedora (пакет ставит бинарник `prometheus`):
-
-   ```bash
-   sudo dnf install golang-github-prometheus
-   prometheus --config.file="$PWD/prometheus.yml" --storage.tsdb.path=data
-   ```
-
-   Второй вариант не трогает системный `/etc/prometheus/prometheus.yml`. Если пакетный `prometheus.service` уже запущен, он занимает порт 9090 — либо останови его, либо запускай бинарник на другом порту (`--web.listen-address=:9091`).
-
-5. Открой <http://localhost:9090>:
-   - **Status → Targets** — оба таргета (`prometheus` и `pc_exporter`) должны быть `UP`;
-   - на вкладке **Query** проверь `cpu_usage_percent` и `ram_usage_percent`.
-
-## Автозапуск экспортёра (опционально, systemd user)
-
-Создай `~/.config/systemd/user/prometheus-exporter.service`:
-
-```ini
-[Unit]
-Description=CPU and RAM Prometheus exporter
-
-[Service]
-ExecStart=/usr/bin/python3 %h/путь/к/exporter.py
-Restart=on-failure
-
-[Install]
-WantedBy=default.target
-```
-
-Затем:
+### Docker Compose: экспортёр + Prometheus + Grafana
 
 ```bash
-systemctl --user daemon-reload
-systemctl --user enable --now prometheus-exporter.service
-systemctl --user status prometheus-exporter.service
+docker compose up -d --build
 ```
+
+- экспортёр: <http://localhost:8000/metrics>
+- Prometheus: <http://localhost:9090> → **Status → Targets**: оба таргета (`prometheus`, `pc_exporter`) должны быть `UP`
+- Grafana: <http://localhost:3000> (admin/admin) — дашборд «Хост: CPU и RAM» и источник данных загружаются автоматически через provisioning
+
+> Fedora/podman: SELinux требует флаг `:Z` у файловых монтирований. Для podman-compose добавьте `:Z` к volume-путям конфигов, либо запустите контейнеры вручную с `--network-alias exporter` (DNS-имя = имя контейнера).
+
+### Локально без Docker
+
+```bash
+python3 -m pip install --user -r requirements.txt
+python3 exporter.py
+# в соседнем терминале:
+curl -s http://127.0.0.1:8000/metrics | grep -E '^(cpu_usage|ram_usage)'
+```
+
+Запуск Prometheus рядом (бинарник из [релизов](https://github.com/prometheus/prometheus/releases) или `dnf install golang-github-prometheus`):
+
+```bash
+prometheus --config.file=prometheus.yml --storage.tsdb.path=data
+```
+
+Конфиг скрейпит сам Prometheus и экспортёр на `localhost:8000` (job `pc_exporter`).
+
+### Как systemd-сервис
+
+Отдельный пользователь, venv и системный юнит (`deploy/prometheus-exporter.service`):
+
+```bash
+sudo useradd --system --home /opt/prometheus_exporter --create-home prometheus-exporter
+cd /opt/prometheus_exporter && sudo -u prometheus-exporter python3 -m venv .venv
+sudo -u prometheus-exporter .venv/bin/pip install -r requirements.txt
+# скопируйте exporter.py, requirements.txt и deploy/prometheus-exporter.service (см. файл)
+sudo cp deploy/prometheus-exporter.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now prometheus-exporter
+journalctl -u prometheus-exporter -f
+```
+
+## Алерты
+
+В `docker/alerts.yml` (проверено `promtool check rules`):
+
+| Алерт | Условие | Ждёт | Severity |
+| --- | --- | --- | --- |
+| `HostCpuHigh` | `cpu_usage_percent > 80` | 5 мин | warning |
+| `HostRamHigh` | `ram_usage_percent > 90` | 5 мин | warning |
+| `PcExporterDown` | `up{job="pc_exporter"} == 0` | 1 мин | critical |
+
+## Тесты и линт
+
+```bash
+python3 -m pip install -r requirements-dev.txt
+ruff check .
+pytest -v
+```
+
+Покрыто: `sample()` на моках `psutil`, формат exposition (`# HELP`/`# TYPE gauge`/значения), перезапись значений, нулевые показатели, переменные окружения и end-to-end smoke-тест: реальный процесс экспортёра отдаёт `/metrics` по HTTP.
+
+CI (GitHub Actions) на каждый push/PR: `ruff` + `pytest` + сборка Docker-образа.
+
+## Структура
+
+```
+├── exporter.py                 # экспортёр: psutil → Gauge → HTTP /metrics
+├── tests/                      # pytest: unit + end-to-end smoke
+├── requirements.txt            # prometheus_client, psutil
+├── requirements-dev.txt       # + pytest, ruff
+├── Dockerfile                  # python:3.12-slim, non-root, HEALTHCHECK
+├── docker-compose.yml         # экспортёр + Prometheus + Grafana
+├── prometheus.yml              # конфиг для локального запуска без Docker
+├── docker/
+│   ├── prometheus.yml          # конфиг Prometheus для compose-сети
+│   ├── alerts.yml              # правила алертов
+│   └── grafana/                # provisioning: источник + дашборд
+├── deploy/
+│   └── prometheus-exporter.service  # systemd-юнит
+└── .github/workflows/ci.yml    # ruff + pytest + docker build
+```
+
+## Идеи для развития
+
+- метрики диска (`psutil.disk_usage`), сети (`psutil.net_io_counters`), температуры
+- Alertmanager с уведомлениями в Telegram
+- Node Exporter рядом — для сравнения с собственными метриками

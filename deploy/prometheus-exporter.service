@@ -1,0 +1,26 @@
+# systemd-юнит для системного запуска экспортёра.
+# Инструкция по установке — в README, раздел «Запуск как systemd-сервис».
+
+[Unit]
+Description=CPU and RAM Prometheus exporter
+Documentation=https://github.com/fdorichev/prometheus_exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=prometheus-exporter
+Group=prometheus-exporter
+WorkingDirectory=/opt/prometheus_exporter
+ExecStart=/opt/prometheus_exporter/.venv/bin/python /opt/prometheus_exporter/exporter.py
+Restart=on-failure
+RestartSec=5s
+
+# Минимальное ужесточение: сервису не нужен доступ домой и root-привилегии
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

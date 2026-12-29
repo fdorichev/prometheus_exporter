@@ -1,0 +1,29 @@
+groups:
+  - name: pc_exporter
+    rules:
+      - alert: HostCpuHigh
+        expr: cpu_usage_percent > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU выше 80% ({{ $value | humanize }}%)"
+          description: "Загрузка CPU держится выше 80% дольше 5 минут."
+
+      - alert: HostRamHigh
+        expr: ram_usage_percent > 90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RAM выше 90% ({{ $value | humanize }}%)"
+          description: "Занятая оперативная память держится выше 90% дольше 5 минут."
+
+      - alert: PcExporterDown
+        expr: up{job="pc_exporter"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Экспортёр недоступен"
+          description: "Prometheus не может получить метрики с pc_exporter уже минуту."
