@@ -1,94 +1,102 @@
-# prometheus_exporter
+---
+title: "Prometheus Exporter"
+type: project
+status: active
+updated: 2026-12-29
+summary: "Python host metrics exporter for Prometheus that serves CPU usage and RAM usage with Docker, Grafana, and alerting support."
+---
 
-Экспортёр метрик хоста для Prometheus на Python: загрузка CPU и занятая оперативная память. Снимает показания раз в секунду через `psutil` и отдаёт их в формате Prometheus по HTTP.
+# Prometheus Exporter
+
+Host metrics exporter for Prometheus in Python: CPU load and used RAM. It samples once per second via `psutil` and serves the readings in Prometheus format over HTTP.
 
 ```
-exporter.py (psutil → Gauge) ──► :8000/metrics ──► Prometheus (scrape) ──► Grafana (дашборд, алерты)
+exporter.py (psutil → Gauge) ──► :8000/metrics ──► Prometheus (scrape) ──► Grafana (dashboard, alerts)
 ```
 
-## Метрики
+## Metrics
 
-| Метрика | Тип | Описание |
+| Metric | Type | Description |
 | --- | --- | --- |
-| `cpu_usage_percent` | gauge | Загрузка CPU, % (`psutil.cpu_percent`) |
-| `ram_usage_percent` | gauge | Занятая оперативная память, % (`psutil.virtual_memory`) |
+| `cpu_usage_percent` | gauge | CPU usage, % (`psutil.cpu_percent`) |
+| `ram_usage_percent` | gauge | Used RAM, % (`psutil.virtual_memory`) |
 
-Настройка переменными окружения: `EXPORTER_HOST` (по умолчанию `127.0.0.1`; `0.0.0.0` — если Prometheus в контейнере) и `EXPORTER_PORT` (`8000`).
+Configuration via environment variables: `EXPORTER_HOST` (default `127.0.0.1`; use `0.0.0.0` if Prometheus is in a container) and `EXPORTER_PORT` (`8000`).
 
-## Дашборд
+## Dashboard
 
-Поднимается `docker compose up -d --build` — Grafana сама забирает источник данных и этот дашборд через provisioning:
+Start with `docker compose up -d --build` — Grafana automatically loads the data source and this dashboard through provisioning:
 
-![Дашборд Grafana: CPU, RAM и статус экспортёра](docs/grafana-dashboard.png)
+![Grafana dashboard: CPU, RAM, and exporter status](docs/grafana-dashboard.png)
 
-## Быстрый старт
+## Quick Start
 
-### Docker Compose: экспортёр + Prometheus + Grafana
+### Docker Compose: exporter + Prometheus + Grafana
 
 ```bash
 docker compose up -d --build
 ```
 
-- экспортёр: <http://localhost:8000/metrics>
-- Prometheus: <http://localhost:9090> → **Status → Targets**: оба таргета (`prometheus`, `pc_exporter`) должны быть `UP`
-- Grafana: <http://localhost:3000> (admin/admin) — дашборд «Хост: CPU и RAM» и источник данных загружаются автоматически через provisioning
+- exporter: <http://localhost:8000/metrics>
+- Prometheus: <http://localhost:9090> → **Status → Targets**: both targets (`prometheus`, `pc_exporter`) should be `UP`
+- Grafana: <http://localhost:3000> (admin/admin) — the “Host: CPU and RAM” dashboard and data source are loaded automatically through provisioning
 
-### Образ на Docker Hub
+### Docker Hub image
 
-Готовый образ без сборки — [hub.docker.com/r/fdorichev/prometheus_exporter](https://hub.docker.com/r/fdorichev/prometheus_exporter):
+A ready-made image with no build — [hub.docker.com/r/fdorichev/prometheus_exporter](https://hub.docker.com/r/fdorichev/prometheus_exporter):
 
 ```bash
 docker run -d --name pc_exporter -p 8000:8000 fdorichev/prometheus_exporter
 curl -s http://localhost:8000/metrics | grep -E '^(cpu_usage|ram_usage)'
 ```
 
-Теги: `latest`, `1.0.0`.
+Tags: `latest`, `1.0.0`.
 
-> Fedora/podman: SELinux требует флаг `:Z` у файловых монтирований. Для podman-compose добавьте `:Z` к volume-путям конфигов, либо запустите контейнеры вручную с `--network-alias exporter` (DNS-имя = имя контейнера).
+> Fedora/podman: SELinux requires the `:Z` flag on file mounts. For podman-compose, add `:Z` to the config volume paths, or run the containers manually with `--network-alias exporter` (DNS name = container name).
 
-### Локально без Docker
+### Local without Docker
 
 ```bash
 python3 -m pip install --user -r requirements.txt
 python3 exporter.py
-# в соседнем терминале:
+# in another terminal:
 curl -s http://127.0.0.1:8000/metrics | grep -E '^(cpu_usage|ram_usage)'
 ```
 
-Запуск Prometheus рядом (бинарник из [релизов](https://github.com/prometheus/prometheus/releases) или `dnf install golang-github-prometheus`):
+Running Prometheus alongside (binary from [releases](https://github.com/prometheus/prometheus/releases) or `dnf install golang-github-prometheus`):
 
 ```bash
 prometheus --config.file=prometheus.yml --storage.tsdb.path=data
 ```
 
-Конфиг скрейпит сам Prometheus и экспортёр на `localhost:8000` (job `pc_exporter`).
+The config scrapes Prometheus itself and the exporter at `localhost:8000` (job `pc_exporter`).
 
-### Как systemd-сервис
+### As a systemd service
 
-Отдельный пользователь, venv и системный юнит (`deploy/prometheus-exporter.service`):
+A dedicated user, a venv, and a system unit (`deploy/prometheus-exporter.service`):
 
 ```bash
 sudo useradd --system --home /opt/prometheus_exporter --create-home prometheus-exporter
 cd /opt/prometheus_exporter && sudo -u prometheus-exporter python3 -m venv .venv
 sudo -u prometheus-exporter .venv/bin/pip install -r requirements.txt
-# скопируйте exporter.py, requirements.txt и deploy/prometheus-exporter.service (см. файл)
+# copy exporter.py, requirements.txt, and deploy/prometheus-exporter.service (see the file)
 sudo cp deploy/prometheus-exporter.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now prometheus-exporter
 journalctl -u prometheus-exporter -f
 ```
 
-## Алерты
+## Alerts
 
-В `docker/alerts.yml` (проверено `promtool check rules`):
+In `docker/alerts.yml` (verified with `promtool check rules`):
 
-| Алерт | Условие | Ждёт | Severity |
+| Alert | Condition | For | Severity |
 | --- | --- | --- | --- |
-| `HostCpuHigh` | `cpu_usage_percent > 80` | 5 мин | warning |
-| `HostRamHigh` | `ram_usage_percent > 90` | 5 мин | warning |
-| `PcExporterDown` | `up{job="pc_exporter"} == 0` | 1 мин | critical |
+| `HostCpuHigh` | `cpu_usage_percent > 80` | 5 min | warning |
+| `HostRamHigh` | `ram_usage_percent > 90` | 5 min | warning |
+| `PcExporterDown` | `up{job="pc_exporter"} == 0` | 1 min | critical |
 
-## Тесты и линт
+## Tests and lint
 
 ```bash
 python3 -m pip install -r requirements-dev.txt
@@ -96,31 +104,31 @@ ruff check .
 pytest -v
 ```
 
-Покрыто: `sample()` на моках `psutil`, формат exposition (`# HELP`/`# TYPE gauge`/значения), перезапись значений, нулевые показатели, переменные окружения и end-to-end smoke-тест: реальный процесс экспортёра отдаёт `/metrics` по HTTP.
+Covered: `sample()` with `psutil` mocks, exposition format (`# HELP`/`# TYPE gauge`/values), value overwrite, zero readings, environment variables, and an end-to-end smoke test: a real exporter process serves `/metrics` over HTTP.
 
-CI (GitHub Actions) на каждый push/PR: `ruff` + `pytest` + сборка Docker-образа.
+CI (GitHub Actions) on every push/PR: `ruff` + `pytest` + Docker image build.
 
-## Структура
+## Structure
 
 ```
-├── exporter.py                 # экспортёр: psutil → Gauge → HTTP /metrics
+├── exporter.py                 # exporter: psutil → Gauge → HTTP /metrics
 ├── tests/                      # pytest: unit + end-to-end smoke
 ├── requirements.txt            # prometheus_client, psutil
 ├── requirements-dev.txt       # + pytest, ruff
 ├── Dockerfile                  # python:3.12-slim, non-root, HEALTHCHECK
-├── docker-compose.yml         # экспортёр + Prometheus + Grafana
-├── prometheus.yml              # конфиг для локального запуска без Docker
+├── docker-compose.yml         # exporter + Prometheus + Grafana
+├── prometheus.yml              # config for local run without Docker
 ├── docker/
-│   ├── prometheus.yml          # конфиг Prometheus для compose-сети
-│   ├── alerts.yml              # правила алертов
-│   └── grafana/                # provisioning: источник + дашборд
+│   ├── prometheus.yml          # Prometheus config for the compose network
+│   ├── alerts.yml              # alert rules
+│   └── grafana/                # provisioning: data source + dashboard
 ├── deploy/
-│   └── prometheus-exporter.service  # systemd-юнит
+│   └── prometheus-exporter.service  # systemd unit
 └── .github/workflows/ci.yml    # ruff + pytest + docker build
 ```
 
-## Идеи для развития
+## Ideas for development
 
-- метрики диска (`psutil.disk_usage`), сети (`psutil.net_io_counters`), температуры
-- Alertmanager с уведомлениями в Telegram
-- Node Exporter рядом — для сравнения с собственными метриками
+- disk metrics (`psutil.disk_usage`), network metrics (`psutil.net_io_counters`), temperature
+- Alertmanager with Telegram notifications
+- Node Exporter alongside — for comparison with your own metrics
