@@ -1,7 +1,8 @@
 services:
   exporter:
     build: .
-    image: pc-exporter:latest
+    # образ также опубликован на Docker Hub: fdorichev/prometheus_exporter
+    image: docker.io/fdorichev/prometheus_exporter:latest
     container_name: pc_exporter
     restart: unless-stopped
     ports:

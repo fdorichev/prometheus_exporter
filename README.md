@@ -33,6 +33,17 @@ docker compose up -d --build
 - Prometheus: <http://localhost:9090> → **Status → Targets**: оба таргета (`prometheus`, `pc_exporter`) должны быть `UP`
 - Grafana: <http://localhost:3000> (admin/admin) — дашборд «Хост: CPU и RAM» и источник данных загружаются автоматически через provisioning
 
+### Образ на Docker Hub
+
+Готовый образ без сборки — [hub.docker.com/r/fdorichev/prometheus_exporter](https://hub.docker.com/r/fdorichev/prometheus_exporter):
+
+```bash
+docker run -d --name pc_exporter -p 8000:8000 fdorichev/prometheus_exporter
+curl -s http://localhost:8000/metrics | grep -E '^(cpu_usage|ram_usage)'
+```
+
+Теги: `latest`, `1.0.0`.
+
 > Fedora/podman: SELinux требует флаг `:Z` у файловых монтирований. Для podman-compose добавьте `:Z` к volume-путям конфигов, либо запустите контейнеры вручную с `--network-alias exporter` (DNS-имя = имя контейнера).
 
 ### Локально без Docker
