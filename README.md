@@ -15,6 +15,12 @@ exporter.py (psutil → Gauge) ──► :8000/metrics ──► Prometheus (scr
 
 Настройка переменными окружения: `EXPORTER_HOST` (по умолчанию `127.0.0.1`; `0.0.0.0` — если Prometheus в контейнере) и `EXPORTER_PORT` (`8000`).
 
+## Дашборд
+
+Поднимается `docker compose up -d --build` — Grafana сама забирает источник данных и этот дашборд через provisioning:
+
+![Дашборд Grafana: CPU, RAM и статус экспортёра](docs/grafana-dashboard.png)
+
 ## Быстрый старт
 
 ### Docker Compose: экспортёр + Prometheus + Grafana
